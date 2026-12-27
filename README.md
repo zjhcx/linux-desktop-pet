@@ -122,6 +122,21 @@ target/release/glm-girl
 target/release/kimi-girl
 ```
 
+### Build with embedded assets (optional)
+
+After preparing `<pet>/media/optimized/`, you can compile a self-contained single binary that embeds the prepared atlases, metadata, and `ASSETS.json` via the opt-in `embed-assets` feature (set `PET_EMBED_DIR` to override the default `<pet>/media` directory):
+
+```bash
+cargo build --release -p kimi-girl --features embed-assets
+# or via the launcher script:
+pet kimi build-embed
+pet build-embed
+```
+
+When compiled with `embed-assets`, running the binary without `--media-dir` loads assets directly from the executable. Passing `--media-dir DIR` still overrides embedded assets with files from disk.
+
+> **Binary size.** Because each pet's prepared atlases can be hundreds of MiB to over 1 GiB, `embed-assets` is disabled by default.
+
 ### Prepare the animation cache (required, once per asset set)
 
 The renderer reads pre-cropped atlases from `<pet>/media/optimized/`, which is generated from `<pet>/media/anim/`. That directory is **not in git**, so it must be built once after cloning:
@@ -572,6 +587,21 @@ target/release/gemini-girl
 target/release/glm-girl
 target/release/kimi-girl
 ```
+
+### 构建时内嵌资源（可选）
+
+生成 `<pet>/media/optimized/` 缓存后，可通过可选的 `embed-assets` Feature 将图集、元数据和 `ASSETS.json` 直接内嵌到单个可执行文件中（可通过环境变量 `PET_EMBED_DIR` 覆盖默认的 `<pet>/media` 目录）：
+
+```bash
+cargo build --release -p kimi-girl --features embed-assets
+# 或通过启动脚本：
+pet kimi build-embed
+pet build-embed
+```
+
+启用 `embed-assets` 编译后，不传 `--media-dir` 启动时会直接从二进制内加载资源；显式传入 `--media-dir DIR` 仍会优先读取外部目录。
+
+> **体积说明**：单只桌宠的预裁剪图集体积通常在数百 MiB 以上，因此 `embed-assets` 默认关闭，仅在需要单文件分发时按需开启。
 
 ### 生成素材缓存（必须，每套素材跑一次）
 
