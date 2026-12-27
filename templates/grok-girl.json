@@ -1,0 +1,16 @@
+{
+  "name": "grok-girl",
+  "extends": "standard",
+  "description": "Grok Girl template preset",
+  "media_dir": "../grok-girl/media",
+  "timing": {
+    "happy_ms": 7000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 3500,
+    "walk_move_ms": 2000
+  },
+  "poses": {
+    "low-battery": "工作状态-思考冒泡"
+  },
+  "click": { "right": "kitty grok" }
+}

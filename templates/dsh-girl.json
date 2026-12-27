@@ -1,0 +1,13 @@
+{
+  "name": "dsh-girl",
+  "extends": "standard",
+  "description": "DSH Girl template preset",
+  "media_dir": "../dsh-girl/media",
+  "timing": {
+    "happy_ms": 6500,
+    "happy_skip_ms": 3500,
+    "walk_start_ms": 1500,
+    "walk_move_ms": 3000
+  },
+  "click": { "right": "kitty dsh-tui" }
+}

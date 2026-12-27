@@ -288,6 +288,32 @@ systemctl --user daemon-reload
 systemctl --user enable --now kimi-girl.service
 ```
 
+### Dynamic templates (`pet-runner` & `templates/`)
+
+Desktop pets sharing a template can be loaded dynamically at runtime **without recompiling**. Built-in presets live in `templates/` (and user templates in `$XDG_CONFIG_HOME/desktop-pet/templates/` override them by name).
+
+```bash
+pet templates                       # list available templates
+pet inspect claude-girl             # resolve `extends` inheritance and validate
+pet run claude-girl                 # launch a template dynamically via pet-runner
+pet run ./my-pet.json ./my-media    # launch a custom template manifest directly
+```
+
+A custom template only needs to declare what differs from its parent (`extends`):
+
+```json
+{
+  "name": "my-pet",
+  "extends": "standard",
+  "media_dir": "./media",
+  "timing": { "happy_ms": 7500, "happy_skip_ms": 2500 },
+  "poses": { "low-battery": "工作状态-思考冒泡" },
+  "click": { "right": "kitty my-cli" }
+}
+```
+
+`pet-manager` also automatically falls back to `pet-runner --template <pet>` when a scheduled pet does not have its own compiled binary.
+
 ### Dynamic process-based scheduling (`pet-manager`)
 
 `pet-manager` is a lightweight Linux `/proc` scheduler that dynamically starts, stops, and slots desktop pets based on running AI CLI processes (or any configured command names).
@@ -753,6 +779,32 @@ SERVICE
 systemctl --user daemon-reload
 systemctl --user enable --now kimi-girl.service
 ```
+
+### 动态桌宠模板（`pet-runner` 与 `templates/`）
+
+基于同一模板的桌宠**无需重新编译即可动态加载**。内置模板位于 `templates/`，用户自定义模板可放在 `$XDG_CONFIG_HOME/desktop-pet/templates/`（同名优先覆盖内置模板）。
+
+```bash
+pet templates                       # 列出可用的动态桌宠模板
+pet inspect claude-girl             # 解析 extends 继承链并校验模板
+pet run claude-girl                 # 通过 pet-runner 动态加载模板桌宠
+pet run ./my-pet.json ./my-media    # 直接加载自定义模板清单与素材目录
+```
+
+自定义模板只需声明与父模板（`extends`）不同的部分：
+
+```json
+{
+  "name": "my-pet",
+  "extends": "standard",
+  "media_dir": "./media",
+  "timing": { "happy_ms": 7500, "happy_skip_ms": 2500 },
+  "poses": { "low-battery": "工作状态-思考冒泡" },
+  "click": { "right": "kitty my-cli" }
+}
+```
+
+当 `pet-manager` 调度到的桌宠没有独立编译的二进制文件时，也会自动回退使用 `pet-runner --template <pet>` 动态启动。
 
 ### 基于进程调度的动态桌宠管理（`pet-manager`）
 

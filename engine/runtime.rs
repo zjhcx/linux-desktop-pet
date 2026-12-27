@@ -41,17 +41,21 @@ fn media_candidates() -> Vec<PathBuf> {
     dirs
 }
 pub fn main() {
-    if let Err(e) = entry() {
+    main_with_args(std::env::args().skip(1).collect());
+}
+#[allow(dead_code)]
+pub fn main_with_args(args: Vec<String>) {
+    if let Err(e) = entry(args) {
         eprintln!("{}: {e}", env!("CARGO_PKG_NAME"));
         std::process::exit(1);
     }
 }
-fn entry() -> Result<(), String> {
+fn entry(raw_args: Vec<String>) -> Result<(), String> {
     let mut media_override = None;
     let mut prepare = false;
     let mut force = false;
     let mut scale = None;
-    let mut args = std::env::args().skip(1);
+    let mut args = raw_args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--media-dir" => {

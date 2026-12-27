@@ -1,0 +1,28 @@
+{
+  "name": "codex-girl",
+  "extends": "standard",
+  "description": "Codex Girl template preset",
+  "codex_repairs": true,
+  "media_dir": "../codex-girl/media",
+  "timing": {
+    "happy_ms": 7000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 3000,
+    "walk_move_ms": 2500
+  },
+  "poses": {
+    "idle": "待机",
+    "happy": "开心",
+    "dance": "跳舞",
+    "music": "听音乐",
+    "walk-left": "奔跑",
+    "walk-right": "奔跑",
+    "copy": "记录",
+    "charging": "庆祝",
+    "low-battery": "没电",
+    "late-night": "打哈欠",
+    "drowsy": "打哈欠",
+    "asleep": "睡觉"
+  },
+  "click": { "right": "kitty codex" }
+}
