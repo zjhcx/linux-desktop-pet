@@ -20,6 +20,7 @@ usage() {
     echo "  pet {claude|codex|dsh|grok|qwen|gemini|glm|kimi}  启停该桌宠"
     echo "  pet <名字> size 50..150         设置大小百分比，运行中生效"
     echo "  pet <名字> prepare              只生成该桌宠的素材缓存"
+    echo "  pet auto [status|once|dry-run|build]  启停或查看进程调度器"
 }
 
 ALL_PETS=(claude-girl codex-girl dsh-girl grok-girl qwen-girl gemini-girl glm-girl kimi-girl)
@@ -28,6 +29,67 @@ case "${1:-}" in
     build)
         [[ $# -eq 1 ]] || { usage; exit 2; }
         exec cargo build --release --manifest-path "$ROOT/Cargo.toml"
+        ;;
+    auto|manager)
+        mgr="${CARGO_TARGET_DIR:-$ROOT/target}/release/pet-manager"
+        case "${2:-}" in
+            build)
+                [[ $# -eq 2 ]] || { usage; exit 2; }
+                exec cargo build --release --manifest-path "$ROOT/Cargo.toml" -p pet-manager
+                ;;
+            status)
+                [[ $# -eq 2 ]] || { usage; exit 2; }
+                [[ -x "$mgr" ]] || { echo "先编译: pet auto build" >&2; exit 1; }
+                exec "$mgr" --status
+                ;;
+            once)
+                [[ $# -eq 2 ]] || { usage; exit 2; }
+                [[ -x "$mgr" ]] || { echo "先编译: pet auto build" >&2; exit 1; }
+                exec "$mgr" --root "$ROOT" --once
+                ;;
+            dry-run)
+                [[ $# -eq 2 ]] || { usage; exit 2; }
+                [[ -x "$mgr" ]] || { echo "先编译: pet auto build" >&2; exit 1; }
+                exec "$mgr" --root "$ROOT" --dry-run
+                ;;
+            "")
+                [[ $# -eq 1 ]] || { usage; exit 2; }
+                if [[ ! -x "$mgr" ]]; then
+                    echo "找不到可执行文件: $mgr" >&2
+                    echo "先编译: pet build" >&2
+                    exit 1
+                fi
+                if pgrep -x pet-manager >/dev/null 2>&1; then
+                    pkill -TERM -x pet-manager
+                    for _ in {1..30}; do
+                        pgrep -x pet-manager >/dev/null 2>&1 || break
+                        sleep 0.1
+                    done
+                    if pgrep -x pet-manager >/dev/null 2>&1; then
+                        pkill -KILL -x pet-manager
+                    fi
+                    if pgrep -x pet-manager >/dev/null 2>&1; then
+                        echo "pet-manager 关闭失败" >&2
+                        exit 1
+                    fi
+                    echo "pet-manager 已关闭"
+                    exit 0
+                fi
+                mkdir -p "$STATE"
+                log="$STATE/pet-manager.log"
+                setsid -f "$mgr" --root "$ROOT" >"$log" 2>&1 </dev/null
+                sleep 0.3
+                if pgrep -x pet-manager >/dev/null 2>&1; then
+                    echo "pet-manager 已启动 (日志: $log)"
+                else
+                    echo "pet-manager 启动失败，日志: $log" >&2
+                    tail -n 10 "$log" >&2
+                    exit 1
+                fi
+                exit 0
+                ;;
+            *) usage; exit 2 ;;
+        esac
         ;;
     prepare)
         [[ $# -eq 1 ]] || { usage; exit 2; }

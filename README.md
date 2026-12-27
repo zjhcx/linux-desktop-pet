@@ -273,6 +273,28 @@ systemctl --user daemon-reload
 systemctl --user enable --now kimi-girl.service
 ```
 
+### Dynamic process-based scheduling (`pet-manager`)
+
+`pet-manager` is a lightweight Linux `/proc` scheduler that dynamically starts, stops, and slots desktop pets based on running AI CLI processes (or any configured command names).
+
+```bash
+pet auto build     # build only pet-manager
+pet auto           # toggle pet-manager daemon on/off
+pet auto once      # inspect the current scheduling plan without starting/stopping pets
+pet auto dry-run   # log scheduling actions without modifying running processes
+pet auto status    # view the live status of pet-manager
+```
+
+Configure scheduling under the optional `"scheduler"` object in `~/.config/desktop-pet/desktop-pet.json` (changes are hot-reloaded automatically):
+
+- `enabled`: enable or disable dynamic scheduling (`true`)
+- `poll_interval_ms`: `/proc` scan interval in ms (`>= 200`, default `2000`)
+- `max_concurrent`: maximum concurrent pets (`null` for unlimited, default `4`)
+- `start_debounce_ms`: continuous presence required before starting (`1500`)
+- `exit_grace_ms`: grace period after process exit before stopping (`10000`)
+- `auto_slot`, `slot_spacing`, `base_margin_right`, `margin_bottom`: dynamic non-overlapping slot placement
+- `rules`: per-pet overrides (`enabled`, `mode`: `"auto" | "always" | "manual"`, `priority`, `match`)
+
 ### Configuration
 
 All eight pets read one file:
@@ -701,6 +723,28 @@ SERVICE
 systemctl --user daemon-reload
 systemctl --user enable --now kimi-girl.service
 ```
+
+### 基于进程调度的动态桌宠管理（`pet-manager`）
+
+`pet-manager` 是一个轻量的 Linux `/proc` 进程调度器，可根据正在运行的 AI CLI 进程（或自定义匹配规则）自动启停桌宠，并动态分配不重叠的屏幕槽位。
+
+```bash
+pet auto build     # 单独编译 pet-manager
+pet auto           # 启停后台调度器
+pet auto once      # 单次扫描 /proc 并打印调度计划
+pet auto dry-run   # 演练模式：只打印动作日志，不实际启停桌宠
+pet auto status    # 查看运行中调度器的实时状态
+```
+
+在 `~/.config/desktop-pet/desktop-pet.json` 中可选添加 `"scheduler"` 配置段（支持热重载）：
+
+- `enabled`: 是否启用调度器（默认 `true`）
+- `poll_interval_ms`: `/proc` 扫描间隔毫秒数（`>= 200`，默认 `2000`）
+- `max_concurrent`: 最大并发桌宠数量（`null` 表示不限制，默认 `4`）
+- `start_debounce_ms`: 进程持续出现多久后才拉起桌宠（防抖，默认 `1500`）
+- `exit_grace_ms`: 进程退出后宽限多久才关闭桌宠（默认 `10000`）
+- `auto_slot`、`slot_spacing`、`base_margin_right`、`margin_bottom`: 动态槽位间距与边距
+- `rules`: 每只桌宠的独立规则（`enabled`、`mode`: `"auto" | "always" | "manual"`、`priority`、`match`）
 
 ### 配置
 

@@ -88,5 +88,26 @@
         "right": "kitty kimi"
       }
     }
+  },
+  "scheduler": {
+    "enabled": true,
+    "poll_interval_ms": 2000,
+    "max_concurrent": 4,
+    "start_debounce_ms": 1500,
+    "exit_grace_ms": 10000,
+    "auto_slot": true,
+    "slot_spacing": 300,
+    "base_margin_right": 4,
+    "margin_bottom": 20,
+    "rules": {
+      "claude-girl": { "enabled": true, "mode": "auto", "priority": 100, "match": ["claude"] },
+      "codex-girl":  { "enabled": true, "mode": "auto", "priority": 95,  "match": ["codex"] },
+      "dsh-girl":    { "enabled": true, "mode": "auto", "priority": 90,  "match": ["dsh-tui", "dsh"] },
+      "grok-girl":   { "enabled": true, "mode": "auto", "priority": 85,  "match": ["grok"] },
+      "qwen-girl":   { "enabled": true, "mode": "auto", "priority": 80,  "match": ["qwen"] },
+      "gemini-girl": { "enabled": true, "mode": "auto", "priority": 75,  "match": ["agy", "gemini"] },
+      "glm-girl":    { "enabled": true, "mode": "auto", "priority": 70,  "match": ["zcode", "glm"] },
+      "kimi-girl":   { "enabled": true, "mode": "auto", "priority": 65,  "match": ["kimi"] }
+    }
   }
 }
