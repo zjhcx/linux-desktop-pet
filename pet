@@ -23,6 +23,9 @@ usage() {
     echo "  pet <名字> size 50..150         设置大小百分比，运行中生效"
     echo "  pet <名字> prepare              只生成该桌宠的素材缓存"
     echo "  pet auto [status|once|dry-run|build]  启停或查看进程调度器"
+    echo "  pet templates                   列出可用的动态桌宠模板"
+    echo "  pet inspect <模板名|路径>       解析并校验模板继承关系"
+    echo "  pet run <模板名|路径> [素材目录] 免重编译动态加载模板桌宠"
 }
 
 ALL_PETS=(claude-girl codex-girl dsh-girl grok-girl qwen-girl gemini-girl glm-girl kimi-girl)
@@ -31,6 +34,26 @@ case "${1:-}" in
     build)
         [[ $# -eq 1 ]] || { usage; exit 2; }
         exec cargo build --release --manifest-path "$ROOT/Cargo.toml"
+        ;;
+    templates)
+        [[ $# -eq 1 ]] || { usage; exit 2; }
+        mgr="${CARGO_TARGET_DIR:-$ROOT/target}/release/pet-manager"
+        [[ -x "$mgr" ]] || { echo "先编译: pet auto build" >&2; exit 1; }
+        exec "$mgr" --root "$ROOT" --list-templates
+        ;;
+    inspect)
+        [[ $# -eq 2 ]] || { usage; exit 2; }
+        mgr="${CARGO_TARGET_DIR:-$ROOT/target}/release/pet-manager"
+        [[ -x "$mgr" ]] || { echo "先编译: pet auto build" >&2; exit 1; }
+        exec "$mgr" --root "$ROOT" --inspect-template "$2"
+        ;;
+    run)
+        [[ $# -ge 2 && $# -le 3 ]] || { usage; exit 2; }
+        runner="${CARGO_TARGET_DIR:-$ROOT/target}/release/pet-runner"
+        [[ -x "$runner" ]] || { echo "找不到可执行文件: $runner (先编译: pet build)" >&2; exit 1; }
+        args=(--template "$2" --root "$ROOT")
+        [[ $# -eq 3 ]] && args+=(--media-dir "$3")
+        exec "$runner" "${args[@]}"
         ;;
     build-embed)
         [[ $# -eq 1 ]] || { usage; exit 2; }

@@ -1,0 +1,16 @@
+{
+  "name": "qwen-girl",
+  "extends": "standard",
+  "description": "Qwen Girl template preset",
+  "media_dir": "../qwen-girl/media",
+  "timing": {
+    "happy_ms": 7000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 3500,
+    "walk_move_ms": 2000
+  },
+  "poses": {
+    "happy": "开心跃动"
+  },
+  "click": { "right": "kitty qwen" }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "glm-girl",
+  "extends": "standard",
+  "description": "GLM Girl template preset",
+  "media_dir": "../glm-girl/media",
+  "timing": {
+    "happy_ms": 7000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 3000,
+    "walk_move_ms": 2500
+  },
+  "poses": {
+    "charging": "小蓝狐现世",
+    "low-battery": "原地重力下蹲压缩"
+  },
+  "click": { "right": "kitty zcode" }
+}

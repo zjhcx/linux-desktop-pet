@@ -1,0 +1,36 @@
+{
+  "name": "standard",
+  "description": "Shared base template for standard 12-pose Linux desktop pets",
+  "premultiply": true,
+  "codex_repairs": false,
+  "timing": {
+    "clip_ms": 10000,
+    "happy_ms": 7000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 3000,
+    "walk_move_ms": 2000,
+    "walk_px_per_sec": 60,
+    "low_battery_pct": 20
+  },
+  "poses": {
+    "idle": "待机呼吸休闲",
+    "happy": "点击回应-开心跃动",
+    "dance": "可爱宅舞",
+    "typing": "写代码",
+    "music": "悠闲哼歌",
+    "walk-left": "原地左转奔跑",
+    "walk-right": "原地左转奔跑",
+    "copy": "轻快记录",
+    "charging": "工作状态-雀跃庆祝",
+    "low-battery": "工作状态-垂头叹气冒汗",
+    "late-night": "哈欠连天",
+    "drowsy": "哈欠连天",
+    "asleep": "原地小憩沉眠",
+    "dragged": "被鼠标拖拽悬空反馈"
+  },
+  "click": {
+    "left": "",
+    "middle": "kitty",
+    "right": ""
+  }
+}

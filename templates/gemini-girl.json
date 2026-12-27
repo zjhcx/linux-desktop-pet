@@ -1,0 +1,16 @@
+{
+  "name": "gemini-girl",
+  "extends": "standard",
+  "description": "Gemini Girl template preset",
+  "media_dir": "../gemini-girl/media",
+  "timing": {
+    "happy_ms": 7500,
+    "happy_skip_ms": 2500,
+    "walk_start_ms": 3500,
+    "walk_move_ms": 2000
+  },
+  "poses": {
+    "low-battery": "工作状态-思考冒泡"
+  },
+  "click": { "right": "kitty agy" }
+}

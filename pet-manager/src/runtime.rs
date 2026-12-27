@@ -165,10 +165,6 @@ fn spawn_pet(
     margin_bottom: i32,
 ) -> Result<Child, String> {
     let bin = target_dir.join(pet);
-    if !bin.is_file() {
-        return Err(format!("binary not found: {}", bin.display()));
-    }
-    let media_dir = root_dir.join(pet).join("media");
     let state = config::state_dir();
     std::fs::create_dir_all(&state).map_err(|e| format!("create state dir: {e}"))?;
     let log_path = state.join(format!("{pet}.log"));
@@ -177,16 +173,39 @@ fn spawn_pet(
         .try_clone()
         .map_err(|e| format!("clone log fd: {e}"))?;
 
-    Command::new(&bin)
-        .arg("--media-dir")
-        .arg(&media_dir)
-        .env("PET_MARGIN_RIGHT", margin_right.to_string())
+    let mut cmd = if bin.is_file() {
+        let mut c = Command::new(&bin);
+        c.arg("--media-dir").arg(root_dir.join(pet).join("media"));
+        c
+    } else {
+        let runner = target_dir.join("pet-runner");
+        if !runner.is_file() {
+            return Err(format!(
+                "binary not found: {} (and no pet-runner fallback at {})",
+                bin.display(),
+                runner.display()
+            ));
+        }
+        let dirs = crate::template::default_search_dirs(root_dir);
+        let tpl = crate::template::load_template(pet, &dirs)?;
+        let mut c = Command::new(&runner);
+        c.arg("--template")
+            .arg(&tpl.source_path)
+            .arg("--root")
+            .arg(root_dir);
+        if let Some(media) = tpl.media_dir {
+            c.arg("--media-dir").arg(media);
+        }
+        c
+    };
+
+    cmd.env("PET_MARGIN_RIGHT", margin_right.to_string())
         .env("PET_MARGIN_BOTTOM", margin_bottom.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(err))
         .spawn()
-        .map_err(|e| format!("spawn {}: {e}", bin.display()))
+        .map_err(|e| format!("spawn {pet}: {e}"))
 }
 
 fn stop_child(pet: &str, mut child: Child) {
