@@ -15,7 +15,9 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}/pet"
 usage() {
     echo "用法:"
     echo "  pet build                       编译全部桌宠"
+    echo "  pet build-embed                 编译全部桌宠（内嵌已准备的资源）"
     echo "  pet <名字> build                只编译该桌宠"
+    echo "  pet <名字> build-embed          只编译该桌宠（内嵌已准备的资源）"
     echo "  pet prepare                     为全部桌宠生成素材缓存"
     echo "  pet {claude|codex|dsh|grok|qwen|gemini|glm|kimi}  启停该桌宠"
     echo "  pet <名字> size 50..150         设置大小百分比，运行中生效"
@@ -28,6 +30,14 @@ case "${1:-}" in
     build)
         [[ $# -eq 1 ]] || { usage; exit 2; }
         exec cargo build --release --manifest-path "$ROOT/Cargo.toml"
+        ;;
+    build-embed)
+        [[ $# -eq 1 ]] || { usage; exit 2; }
+        args=()
+        for n in "${ALL_PETS[@]}"; do
+            args+=(-p "$n")
+        done
+        exec cargo build --release --manifest-path "$ROOT/Cargo.toml" "${args[@]}" --features embed-assets
         ;;
     prepare)
         [[ $# -eq 1 ]] || { usage; exit 2; }
@@ -84,6 +94,10 @@ case "${2:-}" in
     build)
         [[ $# -eq 2 ]] || { usage; exit 2; }
         exec cargo build --release --manifest-path "$ROOT/Cargo.toml" -p "$name"
+        ;;
+    build-embed)
+        [[ $# -eq 2 ]] || { usage; exit 2; }
+        exec cargo build --release --manifest-path "$ROOT/Cargo.toml" -p "$name" --features embed-assets
         ;;
     size)
         [[ $# -eq 3 ]] || { usage; exit 2; }

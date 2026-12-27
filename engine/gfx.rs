@@ -479,6 +479,34 @@ impl Anim {
         }
         Ok(Self { image, meta })
     }
+    #[cfg(feature = "embed-assets")]
+    fn decode_bytes(
+        name: &str,
+        webp_bytes: &[u8],
+        assets_json: Option<&[u8]>,
+        meta: Metadata,
+    ) -> Result<Self, String> {
+        let mut image = image::load_from_memory_with_format(webp_bytes, image::ImageFormat::WebP)
+            .map_err(|e| format!("{name}: {e}"))?
+            .into_rgba8();
+        if image.dimensions() != (meta.atlas_width, meta.atlas_height) {
+            return Err(format!(
+                "{name}: crop dimensions do not match metadata; rebuild after --prepare-assets"
+            ));
+        }
+        let cleaned = match assets_json {
+            Some(bytes) => parse_assets_status(bytes, "embedded ASSETS.json")?,
+            None => false,
+        };
+        let needs_codex_repairs = env!("CARGO_PKG_NAME") == "codex-girl" && !cleaned;
+        if needs_codex_repairs {
+            for frame in &meta.frames {
+                repair_body_matte(&mut image, frame);
+            }
+            blend_loop_seam(&mut image, &meta);
+        }
+        Ok(Self { image, meta })
+    }
     fn draw(&self, index: u32, mirror: bool, shift: i32, do_premul: bool, canvas: &mut Canvas) {
         canvas.buf.fill(0);
         let frame = &self.meta.frames[index as usize];
@@ -576,6 +604,53 @@ impl Sheet {
             .spawn(move || {
                 while let Ok((name, meta)) = requests.recv() {
                     let value = Anim::decode(&dir, &name, meta);
+                    if results.send((name, value)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            metadata,
+            anims: HashMap::new(),
+            order: VecDeque::new(),
+            failed: HashSet::new(),
+            pending: None,
+            tx,
+            rx,
+            budget: budget_mib * 1048576,
+            happy: crate::character::pose_anim("happy").unwrap().into(),
+            last: None,
+            premultiply: true,
+        })
+    }
+    #[cfg(feature = "embed-assets")]
+    pub fn load_embedded(budget_mib: usize) -> Result<Self, String> {
+        mod embedded {
+            include!(concat!(env!("OUT_DIR"), "/embedded_assets.rs"));
+        }
+        let mut metadata = HashMap::with_capacity(embedded::EMBEDDED_ANIMS.len());
+        let mut webp_map: HashMap<&'static str, &'static [u8]> =
+            HashMap::with_capacity(embedded::EMBEDDED_ANIMS.len());
+        for &(name, webp_bytes, json_bytes) in embedded::EMBEDDED_ANIMS {
+            let m: Metadata = serde_json::from_slice(json_bytes)
+                .map_err(|e| format!("embedded {name}.json: {e}"))?;
+            m.validate()?;
+            metadata.insert(name.to_owned(), m);
+            webp_map.insert(name, webp_bytes);
+        }
+        let (tx, requests) = mpsc::sync_channel::<(String, Metadata)>(1);
+        let (results, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("pet-decode".into())
+            .spawn(move || {
+                while let Ok((name, meta)) = requests.recv() {
+                    let value = match webp_map.get(name.as_str()) {
+                        Some(&bytes) => {
+                            Anim::decode_bytes(&name, bytes, embedded::EMBEDDED_ASSETS_JSON, meta)
+                        }
+                        None => Err(format!("{name}: missing from embedded assets")),
+                    };
                     if results.send((name, value)).is_err() {
                         break;
                     }

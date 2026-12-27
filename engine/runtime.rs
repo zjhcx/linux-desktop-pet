@@ -89,18 +89,34 @@ fn entry() -> Result<(), String> {
     if force && !prepare {
         return Err("--force requires --prepare-assets".into());
     }
-    let media = media_override
-        .or_else(|| {
-            media_candidates()
-                .into_iter()
-                .find(|d| d.join("anim").is_dir())
-        })
-        .ok_or("no media/anim directory")?;
     if prepare {
+        let media = media_override
+            .or_else(|| {
+                media_candidates()
+                    .into_iter()
+                    .find(|d| d.join("anim").is_dir())
+            })
+            .ok_or("no media/anim directory")?;
         return gfx::prepare_assets(&media, force);
     }
     let watcher = settings::Watcher::new()?;
-    let mut sheet = Sheet::load(&media, watcher.current.cache_mib)?;
+    let mut sheet = if let Some(media) = media_override {
+        Sheet::load(&media, watcher.current.cache_mib)?
+    } else {
+        #[cfg(feature = "embed-assets")]
+        {
+            eprintln!("{}: loading embedded assets", env!("CARGO_PKG_NAME"));
+            Sheet::load_embedded(watcher.current.cache_mib)?
+        }
+        #[cfg(not(feature = "embed-assets"))]
+        {
+            let media = media_candidates()
+                .into_iter()
+                .find(|d| d.join("anim").is_dir())
+                .ok_or("no media/anim directory")?;
+            Sheet::load(&media, watcher.current.cache_mib)?
+        }
+    };
     sheet.set_premultiply(watcher.current.premultiply);
     let (tx, rx) = channel();
     spawn_sensor_threads(&tx);

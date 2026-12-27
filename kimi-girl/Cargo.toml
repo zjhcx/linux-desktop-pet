@@ -4,6 +4,11 @@ version = "3.0.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Kimi Girl — a desktop pet that walks on your Linux desktop"
+build = "../engine/build.rs"
+
+[features]
+default = []
+embed-assets = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
