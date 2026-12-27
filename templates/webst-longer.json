@@ -1,0 +1,36 @@
+{
+  "name": "webst-longer",
+  "extends": "standard",
+  "description": "ST UNLIMITED (webst) protagonist 龙儿 desktop pet (built from clean_character_sprites/characters/renwu+.png)",
+  "premultiply": true,
+  "codex_repairs": false,
+  "media_dir": "../webst-longer/media",
+  "timing": {
+    "happy_ms": 6000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 2000,
+    "walk_move_ms": 2500,
+    "walk_px_per_sec": 70
+  },
+  "poses": {
+    "idle": "待机",
+    "happy": "开心",
+    "dance": "跳舞",
+    "typing": "工作",
+    "music": "听歌",
+    "walk-left": "奔跑",
+    "walk-right": "奔跑",
+    "copy": "记录",
+    "charging": "庆祝",
+    "low-battery": "没电",
+    "late-night": "打哈欠",
+    "drowsy": "打哈欠",
+    "asleep": "睡觉",
+    "dragged": "拖拽"
+  },
+  "click": {
+    "left": "",
+    "middle": "kitty",
+    "right": ""
+  }
+}
