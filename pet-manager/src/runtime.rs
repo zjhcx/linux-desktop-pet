@@ -30,6 +30,9 @@ pub struct RunOptions {
     pub once: bool,
     pub dry_run: bool,
     pub json: bool,
+    /// When set (e.g. `Some("run")`), spawn `std::env::current_exe()` with
+    /// `[subcommand, pet, "--root", root_dir]` instead of looking for external binaries.
+    pub self_exec_subcommand: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -160,6 +163,7 @@ pub fn print_status(json: bool) -> Result<(), String> {
 fn spawn_pet(
     root_dir: &Path,
     target_dir: &Path,
+    self_exec_subcommand: Option<&str>,
     pet: &str,
     margin_right: i32,
     margin_bottom: i32,
@@ -173,7 +177,12 @@ fn spawn_pet(
         .try_clone()
         .map_err(|e| format!("clone log fd: {e}"))?;
 
-    let mut cmd = if bin.is_file() {
+    let mut cmd = if let Some(subcmd) = self_exec_subcommand {
+        let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
+        let mut c = Command::new(exe);
+        c.arg(subcmd).arg(pet).arg("--root").arg(root_dir);
+        c
+    } else if bin.is_file() {
         let mut c = Command::new(&bin);
         c.arg("--media-dir").arg(root_dir.join(pet).join("media"));
         c
@@ -230,7 +239,16 @@ fn stop_child(pet: &str, mut child: Child) {
 
 fn build_ignore_set(cfg: &SchedulerConfig) -> Vec<String> {
     let mut names: HashSet<String> = ALL_PETS.iter().map(|s| (*s).to_owned()).collect();
-    names.insert("pet-manager".into());
+    for extra in [
+        "pet-manager",
+        "pet-runner",
+        "desktop-pet",
+        "desktop-pet-aio",
+        "webshot-niko",
+        "webst-longer",
+    ] {
+        names.insert(extra.into());
+    }
     for r in &cfg.rules {
         names.insert(r.pet.clone());
     }
@@ -336,7 +354,14 @@ pub fn run(opts: RunOptions) -> Result<(), String> {
                             "pet-manager [dry-run]: would start {pet} right={margin_right} bottom={margin_bottom} ({reason})"
                         );
                     } else {
-                        match spawn_pet(&opts.root_dir, &opts.target_dir, pet, *margin_right, *margin_bottom) {
+                        match spawn_pet(
+                            &opts.root_dir,
+                            &opts.target_dir,
+                            opts.self_exec_subcommand.as_deref(),
+                            pet,
+                            *margin_right,
+                            *margin_bottom,
+                        ) {
                             Ok(child) => {
                                 eprintln!(
                                     "pet-manager: started {pet} (pid {}, right={margin_right}, bottom={margin_bottom}, {reason})",

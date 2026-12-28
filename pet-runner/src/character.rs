@@ -13,9 +13,14 @@ pub fn init(template: Template) -> Result<(), String> {
 }
 
 pub fn active() -> &'static Template {
-    ACTIVE_TEMPLATE
-        .get()
-        .expect("pet-runner template must be initialized before runtime starts")
+    ACTIVE_TEMPLATE.get_or_init(|| {
+        crate::template::load_template_with_builtins(
+            "standard",
+            &[],
+            &[("standard", include_str!("../../templates/standard.json"))],
+        )
+        .expect("standard template must be valid")
+    })
 }
 
 pub fn pose_anim(pose: &str) -> Option<&'static str> {

@@ -3,7 +3,7 @@ use crate::{gfx, host, pet, sensors, settings};
 use chrono::Timelike;
 use gfx::{ART_SHIFT, Canvas, Sheet, WINDOW_H, WINDOW_W};
 use host::AppEvent;
-use pet::{HAPPY_SKIP_MS, Pet};
+use pet::Pet;
 use sensors::state::DerivedState;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -16,7 +16,7 @@ enum Signal {
 }
 
 fn media_candidates() -> Vec<PathBuf> {
-    let pet = env!("CARGO_PKG_NAME");
+    let pet = settings::pet_name();
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -36,21 +36,29 @@ fn media_candidates() -> Vec<PathBuf> {
     }
     dirs.extend([
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("media"),
+        PathBuf::from(pet).join("media"),
         PathBuf::from("media"),
     ]);
     dirs
 }
+#[allow(dead_code)]
+pub type SheetLoader = Box<dyn FnOnce(usize) -> Result<Sheet, String>>;
+#[allow(dead_code)]
 pub fn main() {
     main_with_args(std::env::args().skip(1).collect());
 }
 #[allow(dead_code)]
 pub fn main_with_args(args: Vec<String>) {
-    if let Err(e) = entry(args) {
-        eprintln!("{}: {e}", env!("CARGO_PKG_NAME"));
+    main_with_args_and_loader(args, None);
+}
+#[allow(dead_code)]
+pub fn main_with_args_and_loader(args: Vec<String>, fallback_loader: Option<SheetLoader>) {
+    if let Err(e) = entry(args, fallback_loader) {
+        eprintln!("{}: {e}", settings::pet_name());
         std::process::exit(1);
     }
 }
-fn entry(raw_args: Vec<String>) -> Result<(), String> {
+fn entry(raw_args: Vec<String>, fallback_loader: Option<SheetLoader>) -> Result<(), String> {
     let mut media_override = None;
     let mut prepare = false;
     let mut force = false;
@@ -77,8 +85,8 @@ fn entry(raw_args: Vec<String>) -> Result<(), String> {
             "--help" | "-h" => {
                 println!(
                     "{} [--media-dir DIR] [--prepare-assets [--force]]\n{} --scale 50..150 (save and apply to a running pet)",
-                    env!("CARGO_PKG_NAME"),
-                    env!("CARGO_PKG_NAME")
+                    settings::pet_name(),
+                    settings::pet_name()
                 );
                 return Ok(());
             }
@@ -106,12 +114,16 @@ fn entry(raw_args: Vec<String>) -> Result<(), String> {
     let watcher = settings::Watcher::new()?;
     let mut sheet = if let Some(media) = media_override {
         Sheet::load(&media, watcher.current.cache_mib)?
+    } else if let Some(loader) = fallback_loader {
+        loader(watcher.current.cache_mib)?
     } else {
+        #[allow(unexpected_cfgs)]
         #[cfg(feature = "embed-assets")]
         {
-            eprintln!("{}: loading embedded assets", env!("CARGO_PKG_NAME"));
+            eprintln!("{}: loading embedded assets", settings::pet_name());
             Sheet::load_embedded(watcher.current.cache_mib)?
         }
+        #[allow(unexpected_cfgs)]
         #[cfg(not(feature = "embed-assets"))]
         {
             let media = media_candidates()
@@ -168,7 +180,7 @@ fn run(
     let mut host = host::open(&config.current)?;
     eprintln!(
         "{}: host ready; cache budget {} MiB",
-        env!("CARGO_PKG_NAME"),
+        settings::pet_name(),
         config.current.cache_mib
     );
     let mut pet = Pet::new();
@@ -290,7 +302,11 @@ fn run(
                 } else {
                     ART_SHIFT
                 };
-                let skip = if pose == "happy" { HAPPY_SKIP_MS } else { 0 };
+                let skip = if pose == "happy" {
+                    settings::happy_skip_ms()
+                } else {
+                    0
+                };
                 dirty |= sheet.draw(
                     &pose,
                     now.saturating_sub(pet.clip_start()) + skip,

@@ -189,7 +189,7 @@ pub fn default_search_dirs(root: &Path) -> Vec<PathBuf> {
 
 pub fn find_template_file(name_or_path: &str, search_dirs: &[PathBuf]) -> Result<PathBuf, String> {
     let direct = Path::new(name_or_path);
-    if direct.is_file() {
+    if (name_or_path.contains('/') || name_or_path.ends_with(".json")) && direct.is_file() {
         return Ok(direct.to_path_buf());
     }
     let with_ext = if name_or_path.ends_with(".json") {
@@ -224,37 +224,129 @@ fn read_manifest(path: &Path) -> Result<TemplateManifest, String> {
     serde_json::from_slice(&bytes).map_err(|e| format!("invalid JSON in {}: {e}", path.display()))
 }
 
-fn resolve_chain(
-    path: &Path,
+#[derive(Clone)]
+enum TemplateSource {
+    File(PathBuf),
+    Builtin { name: String, json: String },
+}
+
+impl TemplateSource {
+    fn key(&self) -> String {
+        match self {
+            Self::File(p) => {
+                let c = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                format!("file:{}", c.display())
+            }
+            Self::Builtin { name, .. } => format!("builtin:{name}"),
+        }
+    }
+
+    fn display_path(&self) -> PathBuf {
+        match self {
+            Self::File(p) => p.clone(),
+            Self::Builtin { name, .. } => PathBuf::from(format!("<embedded>/{name}.json")),
+        }
+    }
+
+    fn parent_dir(&self) -> Option<&Path> {
+        match self {
+            Self::File(p) => Some(p.parent().unwrap_or_else(|| Path::new("."))),
+            Self::Builtin { .. } => None,
+        }
+    }
+
+    fn default_name(&self) -> String {
+        match self {
+            Self::File(p) => p
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("unnamed")
+                .to_owned(),
+            Self::Builtin { name, .. } => name.clone(),
+        }
+    }
+
+    fn read_manifest(&self) -> Result<TemplateManifest, String> {
+        match self {
+            Self::File(p) => read_manifest(p),
+            Self::Builtin { name, json } => serde_json::from_str(json)
+                .map_err(|e| format!("invalid JSON in embedded template {name}: {e}")),
+        }
+    }
+}
+
+fn find_builtin(name_or_path: &str, builtins: &[(&str, &str)]) -> Option<TemplateSource> {
+    let clean = name_or_path.strip_suffix(".json").unwrap_or(name_or_path);
+    builtins
+        .iter()
+        .find(|(name, _)| *name == clean)
+        .map(|(name, json)| TemplateSource::Builtin {
+            name: (*name).to_owned(),
+            json: (*json).to_owned(),
+        })
+}
+
+fn find_template_source(
+    name_or_path: &str,
     search_dirs: &[PathBuf],
-    visiting: &mut HashSet<PathBuf>,
+    builtins: &[(&str, &str)],
+) -> Result<TemplateSource, String> {
+    if let Ok(path) = find_template_file(name_or_path, search_dirs) {
+        return Ok(TemplateSource::File(path));
+    }
+    if let Some(builtin) = find_builtin(name_or_path, builtins) {
+        return Ok(builtin);
+    }
+    Err(format!(
+        "template {:?} not found (searched {}{})",
+        name_or_path,
+        search_dirs
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", "),
+        if builtins.is_empty() {
+            ""
+        } else {
+            " and embedded templates"
+        }
+    ))
+}
+
+fn resolve_chain_source(
+    source: &TemplateSource,
+    search_dirs: &[PathBuf],
+    builtins: &[(&str, &str)],
+    visiting: &mut HashSet<String>,
 ) -> Result<Template, String> {
-    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if !visiting.insert(canonical.clone()) {
+    let key = source.key();
+    if !visiting.insert(key.clone()) {
         return Err(format!(
             "circular template inheritance detected at {}",
-            path.display()
+            source.display_path().display()
         ));
     }
 
-    let manifest = read_manifest(path)?;
-    let parent_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let manifest = source.read_manifest()?;
+    let parent_dir = source.parent_dir();
 
     let mut resolved = if let Some(parent_ref) = &manifest.extends {
-        let parent_path = {
-            let rel = parent_dir.join(parent_ref);
-            let rel_json = parent_dir.join(format!("{parent_ref}.json"));
+        let parent_source = if let Some(dir) = parent_dir {
+            let rel = dir.join(parent_ref);
+            let rel_json = dir.join(format!("{parent_ref}.json"));
             if rel.is_file() {
-                rel
+                TemplateSource::File(rel)
             } else if rel_json.is_file() {
-                rel_json
+                TemplateSource::File(rel_json)
             } else {
-                find_template_file(parent_ref, search_dirs)?
+                find_template_source(parent_ref, search_dirs, builtins)?
             }
+        } else {
+            find_template_source(parent_ref, search_dirs, builtins)?
         };
-        let mut base = resolve_chain(&parent_path, search_dirs, visiting)?;
+        let mut base = resolve_chain_source(&parent_source, search_dirs, builtins, visiting)?;
         base.extends = Some(parent_ref.clone());
-        base.source_path = path.to_path_buf();
+        base.source_path = source.display_path();
         base.media_dir = None;
         base
     } else {
@@ -262,7 +354,7 @@ fn resolve_chain(
             name: String::new(),
             extends: None,
             description: None,
-            source_path: path.to_path_buf(),
+            source_path: source.display_path(),
             premultiply: true,
             codex_repairs: false,
             media_dir: None,
@@ -274,14 +366,9 @@ fn resolve_chain(
         }
     };
 
-    visiting.remove(&canonical);
+    visiting.remove(&key);
 
-    resolved.name = manifest.name.unwrap_or_else(|| {
-        path.file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("unnamed")
-            .to_owned()
-    });
+    resolved.name = manifest.name.unwrap_or_else(|| source.default_name());
     if manifest.description.is_some() {
         resolved.description = manifest.description;
     }
@@ -293,11 +380,13 @@ fn resolve_chain(
     }
     if let Some(media) = manifest.media_dir {
         let media_path = Path::new(&media);
-        resolved.media_dir = Some(if media_path.is_absolute() {
-            media_path.to_path_buf()
+        resolved.media_dir = if media_path.is_absolute() {
+            Some(media_path.to_path_buf())
+        } else if let Some(dir) = parent_dir {
+            Some(dir.join(media_path))
         } else {
-            parent_dir.join(media_path)
-        });
+            None
+        };
     }
     if let Some(timing) = manifest.timing {
         timing.apply_to(&mut resolved.timing);
@@ -328,15 +417,34 @@ fn resolve_chain(
     Ok(resolved)
 }
 
+#[allow(dead_code)]
 pub fn load_template(name_or_path: &str, search_dirs: &[PathBuf]) -> Result<Template, String> {
-    let path = find_template_file(name_or_path, search_dirs)?;
+    load_template_with_builtins(name_or_path, search_dirs, &[])
+}
+
+#[allow(dead_code)]
+pub fn load_template_with_builtins(
+    name_or_path: &str,
+    search_dirs: &[PathBuf],
+    builtins: &[(&str, &str)],
+) -> Result<Template, String> {
+    let source = find_template_source(name_or_path, search_dirs, builtins)?;
     let mut visiting = HashSet::new();
-    let tpl = resolve_chain(&path, search_dirs, &mut visiting)?;
+    let tpl = resolve_chain_source(&source, search_dirs, builtins, &mut visiting)?;
     tpl.validate()?;
     Ok(tpl)
 }
 
+#[allow(dead_code)]
 pub fn discover_templates(search_dirs: &[PathBuf]) -> Vec<TemplateInfo> {
+    discover_templates_with_builtins(search_dirs, &[])
+}
+
+#[allow(dead_code)]
+pub fn discover_templates_with_builtins(
+    search_dirs: &[PathBuf],
+    builtins: &[(&str, &str)],
+) -> Vec<TemplateInfo> {
     let mut seen = HashSet::new();
     let mut found = Vec::new();
     for dir in search_dirs {
@@ -378,6 +486,22 @@ pub fn discover_templates(search_dirs: &[PathBuf]) -> Vec<TemplateInfo> {
                 media_dir,
             });
         }
+    }
+    for &(builtin_name, json) in builtins {
+        let Ok(manifest) = serde_json::from_str::<TemplateManifest>(json) else {
+            continue;
+        };
+        let name = manifest.name.unwrap_or_else(|| builtin_name.to_owned());
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        found.push(TemplateInfo {
+            name: name.clone(),
+            extends: manifest.extends,
+            description: manifest.description,
+            path: PathBuf::from(format!("<embedded>/{builtin_name}.json")),
+            media_dir: None,
+        });
     }
     found.sort_by(|a, b| a.name.cmp(&b.name));
     found

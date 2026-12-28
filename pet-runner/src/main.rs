@@ -1,6 +1,7 @@
 //! pet-runner — universal dynamic Wayland desktop pet runner driven by JSON templates.
 //! Load any pet derived from a shared template without recompiling:
 //!   pet-runner --template my-pet [--media-dir DIR] [--root DIR]
+#![allow(unexpected_cfgs)]
 mod character;
 #[path = "../../engine/gfx.rs"]
 mod gfx;
@@ -93,6 +94,13 @@ fn main() {
 
     let resolved_media = media_override
         .or_else(|| tpl.media_dir.as_ref().map(|p| p.display().to_string()));
+    settings::set_active_pet(
+        tpl.name.clone(),
+        tpl.premultiply,
+        tpl.codex_repairs,
+        tpl.timing.happy_skip_ms,
+        tpl.click.clone(),
+    );
     if let Err(e) = character::init(tpl) {
         eprintln!("pet-runner: {e}");
         std::process::exit(1);

@@ -137,6 +137,31 @@ When compiled with `embed-assets`, running the binary without `--media-dir` load
 
 > **Binary size.** Because each pet's prepared atlases can be hundreds of MiB to over 1 GiB, `embed-assets` is disabled by default.
 
+### Build the All-in-One binary (`desktop-pet` / `desktop-pet-aio`)
+
+The `desktop-pet` crate consolidates **all 10 built-in pets** (8 AI companions + `webshot-niko` + `webst-longer`), the dynamic JSON template runner (`pet-runner`), the `/proc` process scheduler (`pet-manager`), all built-in `templates/*.json`, and the `pet` CLI into a single executable. It supports `argv[0]` symlink multicall (`claude-girl`, `pet-manager`, `pet-runner`, etc.) and an appended self-contained asset bundle (`DPETPK01`) that **directly packs `<pet>/media/anim/*.webp` in seconds without decoding or lossless re-encoding** (~1.8 GiB total for all 10 pets, read lazily via `pread` and cropped in RAM on decode):
+
+```bash
+# Build lightweight All-in-One binary (~3 MB, loads templates internally & media from disk)
+cargo build --release -p desktop-pet
+
+# Build full self-contained All-in-One binary (packs all 10 pets directly in seconds, no prepare-assets needed)
+pet build-aio
+# -> produces target/release/desktop-pet-aio
+
+# Or pack a subset of pets manually:
+./target/release/desktop-pet pack --pets claude,codex,niko,longer -o target/release/desktop-pet-aio
+
+# Usage of the single binary (zero external files required once packed):
+./target/release/desktop-pet-aio bundle-info    # inspect embedded templates & bundled assets
+./target/release/desktop-pet-aio list           # list all 10 built-in pets & status
+./target/release/desktop-pet-aio claude         # toggle claude-girl daemon
+./target/release/desktop-pet-aio niko           # toggle webshot-niko daemon
+./target/release/desktop-pet-aio claude size 90 # hot-reload scale
+./target/release/desktop-pet-aio auto           # toggle built-in process scheduler
+./target/release/desktop-pet-aio stop all       # stop all running pets & scheduler
+```
+
 ### Prepare the animation cache (required, once per asset set)
 
 The renderer reads pre-cropped atlases from `<pet>/media/optimized/`, which is generated from `<pet>/media/anim/`. That directory is **not in git**, so it must be built once after cloning:
@@ -637,6 +662,31 @@ pet build-embed
 启用 `embed-assets` 编译后，不传 `--media-dir` 启动时会直接从二进制内加载资源；显式传入 `--media-dir DIR` 仍会优先读取外部目录。
 
 > **体积说明**：单只桌宠的预裁剪图集体积通常在数百 MiB 以上，因此 `embed-assets` 默认关闭，仅在需要单文件分发时按需开启。
+
+### 构建 All-in-One 单文件二进制（`desktop-pet` / `desktop-pet-aio`）
+
+`desktop-pet` crate 将**全部 10 只内置桌宠**（8 只 AI 娘 + `webshot-niko` + `webst-longer`）、动态模板运行器（`pet-runner`）、进程调度器（`pet-manager`）、全部 `templates/*.json` 以及 `pet` 命令行管理功能统一整合进单一可执行文件；支持 `argv[0]` 软链接多调用（`claude-girl`、`pet-manager`、`pet-runner` 等），采用尾部附加自包含资源包格式（`DPETPK01`），**默认直接打包原始 `<pet>/media/anim/*.webp`（无需离线解码重编码，数秒完成，全部 10 只约 1.8 GiB）**，运行时通过 `pread` 按需懒读取并在后台线程内存中即时裁剪：
+
+```bash
+# 编译轻量版 All-in-One 二进制（约 3 MB，内置全部模板，素材按需从磁盘读取）
+cargo build --release -p desktop-pet
+
+# 一键编译并打包全资源内嵌 All-in-One 单文件二进制（无需 prepare-assets，数秒打包全部 10 只桌宠）
+pet build-aio
+# -> 生成 target/release/desktop-pet-aio
+
+# 或按需仅打包指定桌宠：
+./target/release/desktop-pet pack --pets claude,codex,niko,longer -o target/release/desktop-pet-aio
+
+# 单文件使用示例（打包后无需任何外部素材或模板文件即可独立分发运行）：
+./target/release/desktop-pet-aio bundle-info    # 查看内嵌模板与资源包详情
+./target/release/desktop-pet-aio list           # 列出全部 10 只内置桌宠状态
+./target/release/desktop-pet-aio claude         # 后台启停 claude-girl
+./target/release/desktop-pet-aio niko           # 后台启停 webshot-niko
+./target/release/desktop-pet-aio claude size 90 # 运行中热更新缩放比例
+./target/release/desktop-pet-aio auto           # 启停内置进程调度器
+./target/release/desktop-pet-aio stop all       # 停止全部运行中的桌宠与调度器
+```
 
 ### 生成素材缓存（必须，每套素材跑一次）
 
