@@ -1,0 +1,48 @@
+{
+  "name": "webshot-niko",
+  "extends": "standard",
+  "description": "OneShot (webshot) protagonist Niko desktop pet (built from game sprite sheets)",
+  "premultiply": true,
+  "codex_repairs": false,
+  "media_dir": "../webshot-niko/media",
+  "timing": {
+    "happy_ms": 6000,
+    "happy_skip_ms": 3000,
+    "walk_start_ms": 2000,
+    "walk_move_ms": 2500,
+    "walk_px_per_sec": 70
+  },
+  "poses": {
+    "idle": "待机",
+    "happy": "开心",
+    "dance": "跳舞",
+    "typing": "工作",
+    "music": "听歌",
+    "walk-left": "奔跑",
+    "walk-right": "奔跑",
+    "copy": "记录",
+    "charging": "庆祝",
+    "low-battery": "没电",
+    "late-night": "打哈欠",
+    "drowsy": "打哈欠",
+    "asleep": "睡觉",
+    "dragged": "拖拽"
+  },
+  "easter_actions": [
+    "扫地机巡航",
+    "防毒面具巡逻",
+    "爬梯子",
+    "高举太阳",
+    "东张西望",
+    "转圈圈",
+    "夕阳漫步",
+    "红灯小憩",
+    "摘下面具",
+    "原地小跳"
+  ],
+  "click": {
+    "left": "",
+    "middle": "kitty",
+    "right": ""
+  }
+}

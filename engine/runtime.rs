@@ -278,8 +278,8 @@ fn run(
         pet.sync_pos(x, y);
         let max_x = host.max_x();
         pet.set_max_x(max_x);
-        if let Some(pose) = pet.tick(now) {
-            playing = sheet.ready(pose);
+        if let Some(pose) = pet.tick(now).map(str::to_owned) {
+            playing = sheet.ready(&pose);
             if playing {
                 if pet.walking() && !host.dragging() {
                     let (x, y) = pet.pos();
@@ -292,7 +292,7 @@ fn run(
                 };
                 let skip = if pose == "happy" { HAPPY_SKIP_MS } else { 0 };
                 dirty |= sheet.draw(
-                    pose,
+                    &pose,
                     now.saturating_sub(pet.clip_start()) + skip,
                     pose == "walk-right",
                     shift,

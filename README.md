@@ -314,6 +314,15 @@ A custom template only needs to declare what differs from its parent (`extends`)
 
 `pet-manager` also automatically falls back to `pet-runner --template <pet>` when a scheduled pet does not have its own compiled binary.
 
+Included game-sprite presets (no recompilation needed, **22 animations each**: 12 standard poses + 10 random easter actions):
+- `webshot-niko` (`webshot-niko/media`): OneShot protagonist **Niko** — 12 standard poses + 10 easter actions (`扫地机巡航`, `防毒面具巡逻`, `爬梯子`, `高举太阳`, `东张西望`, `转圈圈`, `夕阳漫步`, `红灯小憩`, `摘下面具`, `原地小跳`).
+- `webst-longer` (`webst-longer/media`): ST UNLIMITED protagonist **龙儿** (generated from `clean_character_sprites/characters/renwu+.png` & `B renwu.png`) — 12 standard poses + 10 easter actions (`草帽探险`, `草帽小跳`, `琉璃变身`, `探头张望`, `东张西望`, `转圈圈`, `挥手打招呼`, `星光漫步`, `原地踏步`, `戴帽变身`).
+
+```bash
+pet run webshot-niko
+pet run webst-longer
+```
+
 ### Dynamic process-based scheduling (`pet-manager`)
 
 `pet-manager` is a lightweight Linux `/proc` scheduler that dynamically starts, stops, and slots desktop pets based on running AI CLI processes (or any configured command names).
@@ -805,6 +814,15 @@ pet run ./my-pet.json ./my-media    # 直接加载自定义模板清单与素材
 ```
 
 当 `pet-manager` 调度到的桌宠没有独立编译的二进制文件时，也会自动回退使用 `pet-runner --template <pet>` 动态启动。
+
+内置游戏精灵图桌宠预设（免重编译，**每只 22 组动作**：12 个标准状态 + 10 个随机彩蛋动作）：
+- `webshot-niko`（`webshot-niko/media`）：OneShot（webshot）主角 **Niko**（12 标准动作 + `扫地机巡航`、`防毒面具巡逻`、`爬梯子`、`高举太阳`、`东张西望`、`转圈圈`、`夕阳漫步`、`红灯小憩`、`摘下面具`、`原地小跳`）。
+- `webst-longer`（`webst-longer/media`）：时空·无界（webst）主角 **龙儿**（基于 `clean_character_sprites/characters/renwu+.png` 与 `B renwu.png` 生成，12 标准动作 + `草帽探险`、`草帽小跳`、`琉璃变身`、`探头张望`、`东张西望`、`转圈圈`、`挥手打招呼`、`星光漫步`、`原地踏步`、`戴帽变身`）。
+
+```bash
+pet run webshot-niko
+pet run webst-longer
+```
 
 ### 基于进程调度的动态桌宠管理（`pet-manager`）
 
