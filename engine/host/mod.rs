@@ -3,6 +3,8 @@
 // so clicks land on the pet only.
 
 pub mod wl;
+pub mod x11;
+pub mod xdg;
 
 use crate::gfx::Canvas;
 
@@ -62,15 +64,106 @@ pub trait Host {
     fn poll_events(&mut self) -> Vec<AppEvent>;
 }
 
-/// Open the Wayland window host. Call once from main.
+/// Open the best available window host.
+///
+/// Selection order (or force via `PET_HOST=layer|x11|xdg`):
+/// 1. Native Wayland `zwlr_layer_shell_v1` (Niri / Hyprland / Sway / KDE Plasma 6)
+/// 2. X11 / XWayland (`x11rb`: GNOME Wayland via XWayland, plus X11 desktops)
+/// 3. Native Wayland `xdg-shell` (Wayland without layer-shell or XWayland)
 pub fn open(settings: &crate::settings::Settings) -> Result<Box<dyn Host>, String> {
-    if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("WAYLAND_SOCKET").is_none()
-    {
-        return Err("no Wayland session (WAYLAND_DISPLAY and WAYLAND_SOCKET unset)".into());
+    let preferred = std::env::var("PET_HOST")
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let has_wayland =
+        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("WAYLAND_SOCKET").is_some();
+    let has_x11 = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
+
+    match preferred.as_str() {
+        "layer" | "wl" | "layer-shell" => {
+            if !has_wayland {
+                return Err("PET_HOST=layer requires WAYLAND_DISPLAY or WAYLAND_SOCKET".into());
+            }
+            return Ok(Box::new(
+                wl::WlHost::new(settings).map_err(|e| format!("wayland layer-shell host: {e}"))?,
+            ));
+        }
+        "x11" | "xwayland" => {
+            if !has_x11 {
+                return Err("PET_HOST=x11 requires DISPLAY".into());
+            }
+            eprintln!("{}: using X11/XWayland host", crate::settings::pet_name());
+            return Ok(Box::new(
+                x11::X11Host::new(settings).map_err(|e| format!("x11 host: {e}"))?,
+            ));
+        }
+        "xdg" | "xdg-shell" => {
+            if !has_wayland {
+                return Err("PET_HOST=xdg requires WAYLAND_DISPLAY or WAYLAND_SOCKET".into());
+            }
+            eprintln!("{}: using Wayland xdg-shell host", crate::settings::pet_name());
+            return Ok(Box::new(
+                xdg::XdgHost::new(settings).map_err(|e| format!("wayland xdg-shell host: {e}"))?,
+            ));
+        }
+        "" | "auto" => {}
+        other => {
+            return Err(format!(
+                "invalid PET_HOST={other:?} (expected auto, layer, x11, or xdg)"
+            ));
+        }
     }
-    Ok(Box::new(
-        wl::WlHost::new(settings).map_err(|e| format!("wayland host: {e}"))?,
-    ))
+
+    let mut errors = Vec::new();
+
+    if has_wayland {
+        match wl::WlHost::new(settings) {
+            Ok(host) => return Ok(Box::new(host)),
+            Err(e) => {
+                eprintln!(
+                    "{}: layer-shell unavailable ({e}); trying fallback host",
+                    crate::settings::pet_name()
+                );
+                errors.push(format!("layer-shell: {e}"));
+            }
+        }
+    }
+
+    if has_x11 {
+        match x11::X11Host::new(settings) {
+            Ok(host) => {
+                eprintln!(
+                    "{}: using X11/XWayland fallback host",
+                    crate::settings::pet_name()
+                );
+                return Ok(Box::new(host));
+            }
+            Err(e) => {
+                errors.push(format!("x11: {e}"));
+            }
+        }
+    }
+
+    if has_wayland {
+        match xdg::XdgHost::new(settings) {
+            Ok(host) => {
+                eprintln!(
+                    "{}: using Wayland xdg-shell fallback host",
+                    crate::settings::pet_name()
+                );
+                return Ok(Box::new(host));
+            }
+            Err(e) => {
+                errors.push(format!("xdg-shell: {e}"));
+            }
+        }
+    }
+
+    if errors.is_empty() {
+        Err("no display session found (WAYLAND_DISPLAY, WAYLAND_SOCKET, and DISPLAY are all unset)".into())
+    } else {
+        Err(format!("all window hosts failed ({})", errors.join("; ")))
+    }
 }
 
 /// wl_shm ARGB8888 little-endian wants B,G,R,A.
