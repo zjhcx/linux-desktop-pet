@@ -15,6 +15,7 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}/pet"
 usage() {
     echo "用法:"
     echo "  pet build                       编译全部桌宠"
+    echo "  pet build-aio [pack参数...]     编译并打包全资源内嵌 All-in-One 单文件二进制 (desktop-pet-aio)"
     echo "  pet build-embed                 编译全部桌宠（内嵌已准备的资源）"
     echo "  pet <名字> build                只编译该桌宠"
     echo "  pet <名字> build-embed          只编译该桌宠（内嵌已准备的资源）"
@@ -26,14 +27,35 @@ usage() {
     echo "  pet templates                   列出可用的动态桌宠模板"
     echo "  pet inspect <模板名|路径>       解析并校验模板继承关系"
     echo "  pet run <模板名|路径> [素材目录] 免重编译动态加载模板桌宠"
+    echo "  pet aio [参数...]               直接调用 All-in-One 二进制 (desktop-pet-aio / desktop-pet)"
 }
 
 ALL_PETS=(claude-girl codex-girl dsh-girl grok-girl qwen-girl gemini-girl glm-girl kimi-girl)
+ALL_AIO_PETS=(claude-girl codex-girl dsh-girl grok-girl qwen-girl gemini-girl glm-girl kimi-girl webshot-niko webst-longer)
 
 case "${1:-}" in
     build)
         [[ $# -eq 1 ]] || { usage; exit 2; }
         exec cargo build --release --manifest-path "$ROOT/Cargo.toml"
+        ;;
+    build-aio)
+        shift
+        cargo build --release --manifest-path "$ROOT/Cargo.toml" -p desktop-pet || exit 1
+        bin_dir="${CARGO_TARGET_DIR:-$ROOT/target}/release"
+        aio_base="$bin_dir/desktop-pet"
+        exec "$aio_base" pack --root "$ROOT" --base "$aio_base" --output "$bin_dir/desktop-pet-aio" "$@"
+        ;;
+    aio)
+        shift
+        bin_dir="${CARGO_TARGET_DIR:-$ROOT/target}/release"
+        if [[ -x "$bin_dir/desktop-pet-aio" ]]; then
+            exec "$bin_dir/desktop-pet-aio" "$@"
+        elif [[ -x "$bin_dir/desktop-pet" ]]; then
+            exec "$bin_dir/desktop-pet" "$@"
+        else
+            echo "找不到 desktop-pet 二进制，请先运行: pet build-aio 或 cargo build --release -p desktop-pet" >&2
+            exit 1
+        fi
         ;;
     templates)
         [[ $# -eq 1 ]] || { usage; exit 2; }
@@ -127,13 +149,20 @@ case "${1:-}" in
     prepare)
         [[ $# -eq 1 ]] || { usage; exit 2; }
         bin="${CARGO_TARGET_DIR:-$ROOT/target}/release"
+        if [[ -x "$bin/desktop-pet" ]]; then
+            exec "$bin/desktop-pet" prepare --root "$ROOT"
+        fi
         if [[ ! -x "$bin/claude-girl" ]]; then
             echo "先编译: pet build" >&2
             exit 1
         fi
-        for n in "${ALL_PETS[@]}"; do
+        for n in "${ALL_AIO_PETS[@]}"; do
             echo "=== $n ==="
-            "$bin/$n" --media-dir "$ROOT/$n/media" --prepare-assets || exit 1
+            if [[ -x "$bin/$n" ]]; then
+                "$bin/$n" --media-dir "$ROOT/$n/media" --prepare-assets || exit 1
+            else
+                "$bin/claude-girl" --media-dir "$ROOT/$n/media" --prepare-assets || exit 1
+            fi
         done
         exit 0
         ;;

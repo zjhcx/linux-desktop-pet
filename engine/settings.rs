@@ -2,6 +2,63 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+static ACTIVE_PET_NAME: OnceLock<String> = OnceLock::new();
+static ACTIVE_PREMULTIPLY: OnceLock<bool> = OnceLock::new();
+static ACTIVE_CODEX_REPAIRS: OnceLock<bool> = OnceLock::new();
+static ACTIVE_HAPPY_SKIP_MS: OnceLock<u64> = OnceLock::new();
+static ACTIVE_DEFAULT_CLICK: OnceLock<[String; 3]> = OnceLock::new();
+
+#[allow(dead_code)]
+pub fn set_active_pet(
+    name: impl Into<String>,
+    premultiply: bool,
+    codex_repairs: bool,
+    happy_skip_ms: u64,
+    default_click: [String; 3],
+) {
+    let _ = ACTIVE_PET_NAME.set(name.into());
+    let _ = ACTIVE_PREMULTIPLY.set(premultiply);
+    let _ = ACTIVE_CODEX_REPAIRS.set(codex_repairs);
+    let _ = ACTIVE_HAPPY_SKIP_MS.set(happy_skip_ms);
+    let _ = ACTIVE_DEFAULT_CLICK.set(default_click);
+}
+
+pub fn pet_name() -> &'static str {
+    ACTIVE_PET_NAME
+        .get()
+        .map(String::as_str)
+        .unwrap_or(env!("CARGO_PKG_NAME"))
+}
+
+pub fn default_premultiply() -> bool {
+    ACTIVE_PREMULTIPLY
+        .get()
+        .copied()
+        .unwrap_or(crate::character::DEFAULT_PREMULTIPLY)
+}
+
+#[allow(dead_code)]
+pub fn codex_repairs() -> bool {
+    ACTIVE_CODEX_REPAIRS
+        .get()
+        .copied()
+        .unwrap_or_else(|| pet_name() == "codex-girl")
+}
+
+#[allow(dead_code)]
+pub fn happy_skip_ms() -> u64 {
+    ACTIVE_HAPPY_SKIP_MS
+        .get()
+        .copied()
+        .unwrap_or(crate::pet::HAPPY_SKIP_MS)
+}
+
+#[allow(dead_code)]
+pub fn default_click() -> Option<&'static [String; 3]> {
+    ACTIVE_DEFAULT_CLICK.get()
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -17,16 +74,17 @@ pub struct Settings {
 }
 impl Settings {
     pub fn parse(raw: &Value) -> Result<Self, String> {
+        let pet = pet_name();
         if !raw.is_object() || raw.get("pets").is_some_and(|v| !v.is_object()) {
             return Err("configuration root and pets must be objects".into());
         }
         if raw["pets"]
-            .get(env!("CARGO_PKG_NAME"))
+            .get(pet)
             .is_some_and(|v| !v.is_object())
         {
             return Err("pet configuration must be an object".into());
         }
-        let section = &raw["pets"][env!("CARGO_PKG_NAME")];
+        let section = &raw["pets"][pet];
         let scale = match section.get("scale") {
             None => 1.0,
             Some(v) => v
@@ -48,7 +106,7 @@ impl Settings {
             _ => return Err("output must be a nonempty output name or null".into()),
         };
         let premultiply = match section.get("premultiply") {
-            None => crate::character::DEFAULT_PREMULTIPLY,
+            None => default_premultiply(),
             Some(v) => v
                 .as_bool()
                 .ok_or("premultiply must be true or false")?,
@@ -63,12 +121,17 @@ impl Settings {
                 }
             }
         }
+        let click = if let Some(fallback) = default_click() {
+            crate::sensors::proc::Config::parse_with_fallback(raw, pet, fallback.clone()).click
+        } else {
+            crate::sensors::proc::Config::parse(raw, pet).click
+        };
         Ok(Self {
             scale,
             cache_mib,
             output,
             premultiply,
-            click: crate::sensors::proc::Config::parse(raw, env!("CARGO_PKG_NAME")).click,
+            click,
         })
     }
 }
@@ -86,7 +149,7 @@ pub fn config_path() -> PathBuf {
 pub fn state_path() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state")
         .join("desktop-pet")
-        .join(format!("{}.json", env!("CARGO_PKG_NAME")))
+        .join(format!("{}.json", pet_name()))
 }
 
 pub fn atomic_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
@@ -99,6 +162,7 @@ pub fn atomic_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     Ok(())
 }
 pub fn set_scale(scale: f64) -> Result<(), String> {
+    let pet = pet_name();
     let path = config_path();
     let mut raw: Value = match std::fs::read(&path) {
         Ok(bytes) => {
@@ -114,12 +178,12 @@ pub fn set_scale(scale: f64) -> Result<(), String> {
         return Err("pets must be an object".into());
     }
     if raw["pets"]
-        .get(env!("CARGO_PKG_NAME"))
+        .get(pet)
         .is_some_and(|v| !v.is_object())
     {
         return Err("pet configuration must be an object".into());
     }
-    raw["pets"][env!("CARGO_PKG_NAME")]["scale"] = serde_json::json!(scale);
+    raw["pets"][pet]["scale"] = serde_json::json!(scale);
     Settings::parse(&raw)?;
     atomic_json(&path, &raw)
 }

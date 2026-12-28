@@ -1,10 +1,5 @@
 //! pet-manager — dynamic desktop pet scheduler based on Linux /proc monitoring.
-mod config;
-mod proc_scan;
-mod runtime;
-mod scheduler;
-#[path = "../../engine/template.rs"]
-mod template;
+use pet_manager::{config, runtime, template};
 
 use std::path::PathBuf;
 
@@ -172,6 +167,7 @@ fn entry() -> Result<(), String> {
         once,
         dry_run,
         json,
+        self_exec_subcommand: None,
     })
 }
 

@@ -48,7 +48,10 @@ impl Config {
     }
 
     pub fn parse(raw: &Value, pet: &str) -> Config {
-        let fallback = Self::default_click(pet);
+        Self::parse_with_fallback(raw, pet, Self::default_click(pet))
+    }
+
+    pub fn parse_with_fallback(raw: &Value, pet: &str, fallback: [String; 3]) -> Config {
         let click_cfg = raw
             .get("pets")
             .and_then(|pets| pets.get(pet))

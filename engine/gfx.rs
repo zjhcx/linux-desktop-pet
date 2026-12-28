@@ -295,6 +295,20 @@ fn verify_crop(original: &RgbaImage, cropped: &RgbaImage, m: &Metadata) -> Resul
     }
     Ok(())
 }
+fn parse_assets_status(bytes: &[u8], label: &str) -> Result<bool, String> {
+    #[derive(Deserialize)]
+    struct Status {
+        status: String,
+    }
+    let status: Status =
+        serde_json::from_slice(bytes).map_err(|error| format!("{label}: {error}"))?;
+    match status.status.as_str() {
+        "cleaned" => Ok(true),
+        "raw" => Ok(false),
+        _ => Err(format!("{label}: unsupported asset status")),
+    }
+}
+
 /// A cleaned public asset already includes the Codex repairs. Legacy media
 /// without a status marker still needs the runtime compatibility fixes.
 fn cleaned_assets(dir: &Path) -> Result<bool, String> {
@@ -307,17 +321,7 @@ fn cleaned_assets(dir: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(format!("{}: {error}", path.display())),
     };
-    #[derive(Deserialize)]
-    struct Status {
-        status: String,
-    }
-    let status: Status =
-        serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
-    match status.status.as_str() {
-        "cleaned" => Ok(true),
-        "raw" => Ok(false),
-        _ => Err(format!("{}: unsupported asset status", path.display())),
-    }
+    parse_assets_status(&bytes, &path.display().to_string())
 }
 
 /// Restore only the largest visible body's interior. Keep the exterior AA
@@ -470,7 +474,7 @@ impl Anim {
             ));
         }
         let mut image = read_image(&path)?;
-        let needs_codex_repairs = env!("CARGO_PKG_NAME") == "codex-girl" && !cleaned_assets(dir)?;
+        let needs_codex_repairs = crate::settings::codex_repairs() && !cleaned_assets(dir)?;
         if needs_codex_repairs {
             for frame in &meta.frames {
                 repair_body_matte(&mut image, frame);
@@ -479,7 +483,7 @@ impl Anim {
         }
         Ok(Self { image, meta })
     }
-    #[cfg(feature = "embed-assets")]
+    #[allow(dead_code)]
     fn decode_bytes(
         name: &str,
         webp_bytes: &[u8],
@@ -498,7 +502,7 @@ impl Anim {
             Some(bytes) => parse_assets_status(bytes, "embedded ASSETS.json")?,
             None => false,
         };
-        let needs_codex_repairs = env!("CARGO_PKG_NAME") == "codex-girl" && !cleaned;
+        let needs_codex_repairs = crate::settings::codex_repairs() && !cleaned;
         if needs_codex_repairs {
             for frame in &meta.frames {
                 repair_body_matte(&mut image, frame);
@@ -506,6 +510,83 @@ impl Anim {
             blend_loop_seam(&mut image, &meta);
         }
         Ok(Self { image, meta })
+    }
+    #[allow(dead_code)]
+    fn decode_raw_bytes(
+        name: &str,
+        webp_bytes: &[u8],
+        assets_json: Option<&[u8]>,
+    ) -> Result<Self, String> {
+        let original = image::load_from_memory_with_format(webp_bytes, image::ImageFormat::WebP)
+            .map_err(|e| format!("{name}: {e}"))?
+            .into_rgba8();
+        if original.dimensions() != (FRAME_W * COLS, FRAME_H * ROWS) {
+            return Err(format!(
+                "{name}: expected 5120x5400, got {:?}",
+                original.dimensions()
+            ));
+        }
+        let mut frames = Vec::with_capacity((COLS * ROWS) as usize);
+        for index in 0..COLS * ROWS {
+            let (col, row) = (index % COLS, index / COLS);
+            let (mut left, mut top, mut right, mut bottom) = (FRAME_W, FRAME_H, 0, 0);
+            for y in 0..FRAME_H {
+                for x in 0..FRAME_W {
+                    if original.get_pixel(col * FRAME_W + x, row * FRAME_H + y)[3] != 0 {
+                        left = left.min(x);
+                        top = top.min(y);
+                        right = right.max(x + 1);
+                        bottom = bottom.max(y + 1);
+                    }
+                }
+            }
+            if right == 0 {
+                (left, top, right, bottom) = (0, 0, 1, 1);
+            }
+            frames.push(FrameMeta {
+                x: left,
+                y: top,
+                width: right - left,
+                height: bottom - top,
+                atlas_x: 0,
+                atlas_y: 0,
+            });
+        }
+        let (atlas_width, atlas_height) = pack_frames(&mut frames)?;
+        let meta = Metadata {
+            version: 2,
+            source_bytes: webp_bytes.len() as u64,
+            source_modified_ns: 0,
+            atlas_width,
+            atlas_height,
+            frames,
+        };
+        let mut atlas = RgbaImage::new(atlas_width, atlas_height);
+        for (index, frame) in meta.frames.iter().enumerate() {
+            let (col, row) = (index as u32 % COLS, index as u32 / COLS);
+            for y in 0..frame.height {
+                for x in 0..frame.width {
+                    atlas.put_pixel(
+                        frame.atlas_x + x,
+                        frame.atlas_y + y,
+                        *original
+                            .get_pixel(col * FRAME_W + frame.x + x, row * FRAME_H + frame.y + y),
+                    );
+                }
+            }
+        }
+        let cleaned = match assets_json {
+            Some(bytes) => parse_assets_status(bytes, "embedded ASSETS.json")?,
+            None => false,
+        };
+        let needs_codex_repairs = crate::settings::codex_repairs() && !cleaned;
+        if needs_codex_repairs {
+            for frame in &meta.frames {
+                repair_body_matte(&mut atlas, frame);
+            }
+            blend_loop_seam(&mut atlas, &meta);
+        }
+        Ok(Self { image: atlas, meta })
     }
     fn draw(&self, index: u32, mirror: bool, shift: i32, do_premul: bool, canvas: &mut Canvas) {
         canvas.buf.fill(0);
@@ -624,6 +705,7 @@ impl Sheet {
             premultiply: true,
         })
     }
+    #[allow(unexpected_cfgs)]
     #[cfg(feature = "embed-assets")]
     pub fn load_embedded(budget_mib: usize) -> Result<Self, String> {
         mod embedded {
@@ -671,6 +753,79 @@ impl Sheet {
             premultiply: true,
         })
     }
+    #[allow(dead_code)]
+    pub fn load_with_entries<F>(
+        entries: Vec<(String, Option<Vec<u8>>)>,
+        assets_json: Option<Vec<u8>>,
+        budget_mib: usize,
+        read_webp: F,
+    ) -> Result<Self, String>
+    where
+        F: Fn(&str) -> Result<Vec<u8>, String> + Send + 'static,
+    {
+        if entries.is_empty() {
+            return Err("bundled animation set is empty".into());
+        }
+        let mut metadata = HashMap::with_capacity(entries.len());
+        for (name, json_opt) in entries {
+            let m = match json_opt {
+                Some(json_bytes) => {
+                    let m: Metadata = serde_json::from_slice(&json_bytes)
+                        .map_err(|e| format!("bundled {name}.json: {e}"))?;
+                    m.validate()?;
+                    m
+                }
+                None => Metadata {
+                    // version == 0 marks a raw 5120x5400 sheet cropped in-memory on decode.
+                    version: 0,
+                    source_bytes: 0,
+                    source_modified_ns: 0,
+                    atlas_width: 3200,
+                    atlas_height: 3200,
+                    frames: Vec::new(),
+                },
+            };
+            metadata.insert(name, m);
+        }
+        let (tx, requests) = mpsc::sync_channel::<(String, Metadata)>(1);
+        let (results, rx) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("pet-decode".into())
+            .spawn(move || {
+                while let Ok((name, meta)) = requests.recv() {
+                    let value = read_webp(&name).and_then(|bytes| {
+                        if meta.version == 0 {
+                            Anim::decode_raw_bytes(&name, &bytes, assets_json.as_deref())
+                        } else {
+                            Anim::decode_bytes(&name, &bytes, assets_json.as_deref(), meta)
+                        }
+                    });
+                    if results.send((name, value)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            metadata,
+            anims: HashMap::new(),
+            order: VecDeque::new(),
+            failed: HashSet::new(),
+            pending: None,
+            tx,
+            rx,
+            budget: budget_mib * 1048576,
+            happy: crate::character::pose_anim("happy").unwrap().into(),
+            last: None,
+            premultiply: true,
+        })
+    }
+    #[allow(dead_code)]
+    pub fn anim_names(&self) -> Vec<String> {
+        let mut list: Vec<String> = self.metadata.keys().cloned().collect();
+        list.sort();
+        list
+    }
     pub fn invalidate(&mut self) {
         self.last = None;
     }
@@ -704,10 +859,13 @@ impl Sheet {
             self.pending = None;
             match result {
                 Ok(anim) if loaded == name || loaded == self.happy => {
+                    self.metadata.insert(loaded.clone(), anim.meta.clone());
                     self.order.push_back(loaded.clone());
                     self.anims.insert(loaded, anim);
                 }
-                Ok(_) => {}
+                Ok(anim) => {
+                    self.metadata.insert(loaded, anim.meta);
+                }
                 Err(e) => {
                     eprintln!("animation {loaded}: {e}");
                     self.failed.insert(loaded);
