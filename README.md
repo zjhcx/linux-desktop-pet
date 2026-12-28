@@ -82,7 +82,7 @@ Walking always covers **60 px/s** during the movement window, so a longer window
 
 ### Requirements
 
-- Linux with a Wayland compositor that supports `zwlr_layer_shell_v1`. **niri** and **Hyprland** are the tested targets. X11 is not supported.
+- Linux with Wayland (`zwlr_layer_shell_v1` on **niri** / **Hyprland** / **Sway** / **KDE Plasma 6**), or automatic fallback via **X11 / XWayland** (works on **GNOME Wayland** and X11 desktops with 32-bit transparency, always-on-top, click-through, and walking) and **Wayland `xdg-shell`** (when XWayland is unavailable). Override backend selection with `PET_HOST=layer|x11|xdg`.
 - Rust 1.88 or newer, because all eight crates use edition 2024.
 - `pkg-config`, `wayland`, and `wayland-protocols` development files.
 - Optional: a working D-Bus session bus for MPRIS music detection.
@@ -608,7 +608,7 @@ The source code in this repository is released under the **MIT License** — see
 
 ### 环境要求
 
-- Linux + 支持 `zwlr_layer_shell_v1` 的 Wayland 合成器。**niri** 和 **Hyprland** 是已验证目标。不支持 X11。
+- Linux + Wayland（支持 `zwlr_layer_shell_v1` 的 **niri** / **Hyprland** / **Sway** / **KDE Plasma 6**），在不支持 `layer-shell` 的桌面（如 **GNOME Wayland**）和 **X11** 桌面下会自动回退到 **X11 / XWayland 兜底后端**（32 位透明、无边框置顶、点击穿透、定位与散步），若无 XWayland 则继续回退到原生 **Wayland `xdg-shell`**。也可通过环境变量 `PET_HOST=layer|x11|xdg` 手动指定后端。
 - Rust 1.88 或更新版本，八个 crate 都使用 edition 2024。
 - `pkg-config`、`wayland`、`wayland-protocols` 开发文件。
 - 可选：可用的 D-Bus 会话总线，用于 MPRIS 音乐检测。

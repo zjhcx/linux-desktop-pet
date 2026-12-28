@@ -158,7 +158,26 @@ fn stop_by_comm(comm: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-fn spawn_detached(args: &[String], envs: &[(&str, String)], log_name: &str) -> Result<PathBuf, String> {
+fn read_log_tail(log_path: &Path, lines: usize) -> String {
+    std::fs::read_to_string(log_path)
+        .map(|s| {
+            s.lines()
+                .rev()
+                .take(lines)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+fn spawn_detached(
+    args: &[String],
+    envs: &[(&str, String)],
+    log_name: &str,
+) -> Result<(std::process::Child, PathBuf), String> {
     let exe = std::env::current_exe().map_err(|e| format!("current_exe: {e}"))?;
     let state_dir = mgr_config::state_dir();
     std::fs::create_dir_all(&state_dir).map_err(|e| format!("create state dir: {e}"))?;
@@ -180,9 +199,53 @@ fn spawn_detached(args: &[String], envs: &[(&str, String)], log_name: &str) -> R
             Ok(())
         });
     }
-    cmd.spawn()
+    let child = cmd
+        .spawn()
         .map_err(|e| format!("spawn {}: {e}", exe.display()))?;
-    Ok(log_path)
+    Ok((child, log_path))
+}
+
+fn verify_daemon_started(
+    child: &mut std::process::Child,
+    comm: &str,
+    log_path: &Path,
+) -> Result<(), String> {
+    let started = Instant::now();
+    let min_alive = Duration::from_millis(300);
+    let timeout = Duration::from_millis(1200);
+    let mut seen_comm = false;
+
+    while started.elapsed() < timeout {
+        std::thread::sleep(Duration::from_millis(50));
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let tail = read_log_tail(log_path, 10);
+                return Err(format!(
+                    "{comm} 启动失败 ({status})，日志: {}\n{tail}",
+                    log_path.display()
+                ));
+            }
+            Ok(None) => {
+                if !find_pids_by_comm(comm).is_empty() {
+                    seen_comm = true;
+                }
+                if seen_comm && started.elapsed() >= min_alive {
+                    return Ok(());
+                }
+            }
+            Err(e) => {
+                return Err(format!("{comm} 状态检查失败: {e}"));
+            }
+        }
+    }
+    if matches!(child.try_wait(), Ok(None)) && !find_pids_by_comm(comm).is_empty() {
+        return Ok(());
+    }
+    let tail = read_log_tail(log_path, 10);
+    Err(format!(
+        "{comm} 启动失败，日志: {}\n{tail}",
+        log_path.display()
+    ))
 }
 
 fn load_template_resolved(name_or_path: &str, root_dir: &Path) -> Result<template::Template, String> {
@@ -319,33 +382,10 @@ fn toggle_pet_daemon(pet: &BuiltinPet, root_dir: &Path) -> Result<(), String> {
         ("PET_MARGIN_RIGHT", margin_right),
         ("PET_MARGIN_BOTTOM", margin_bottom),
     ];
-    let log_path = spawn_detached(&args, &envs, pet.name)?;
-
-    for _ in 0..10 {
-        std::thread::sleep(Duration::from_millis(80));
-        if !find_pids_by_comm(pet.name).is_empty() {
-            println!("{} 已启动", pet.name);
-            return Ok(());
-        }
-    }
-    let tail = std::fs::read_to_string(&log_path)
-        .map(|s| {
-            s.lines()
-                .rev()
-                .take(10)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .rev()
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
-        .unwrap_or_default();
-    Err(format!(
-        "{} 启动失败，日志: {}\n{}",
-        pet.name,
-        log_path.display(),
-        tail
-    ))
+    let (mut child, log_path) = spawn_detached(&args, &envs, pet.name)?;
+    verify_daemon_started(&mut child, pet.name, &log_path)?;
+    println!("{} 已启动", pet.name);
+    Ok(())
 }
 
 fn parse_pet_selection(spec: &str) -> Result<Vec<String>, String> {
@@ -1028,18 +1068,10 @@ fn cmd_auto(args: &[String]) -> Result<(), String> {
         "--root".to_owned(),
         root_dir.display().to_string(),
     ];
-    let log_path = spawn_detached(&spawn_args, &[], "pet-manager")?;
-    for _ in 0..10 {
-        std::thread::sleep(Duration::from_millis(80));
-        if !find_pids_by_comm("pet-manager").is_empty() {
-            println!("pet-manager 已启动 (日志: {})", log_path.display());
-            return Ok(());
-        }
-    }
-    Err(format!(
-        "pet-manager 启动失败，日志: {}",
-        log_path.display()
-    ))
+    let (mut child, log_path) = spawn_detached(&spawn_args, &[], "pet-manager")?;
+    verify_daemon_started(&mut child, "pet-manager", &log_path)?;
+    println!("pet-manager 已启动 (日志: {})", log_path.display());
+    Ok(())
 }
 
 fn print_help() {

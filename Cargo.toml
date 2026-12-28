@@ -4,6 +4,7 @@ resolver = "3"
 
 [workspace.dependencies]
 webp = { version = "0.3.1", default-features = false }
+x11rb = { version = "0.13", default-features = false, features = ["shape", "randr"] }
 
 [profile.release]
 strip = true
